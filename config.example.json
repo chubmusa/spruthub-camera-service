@@ -10,11 +10,11 @@
   "default_video_seconds": 15,
   "video_cooldown_seconds": 60,
   "request_timeout_seconds": 90,
-  "telegram_timeout_seconds": 180,
   "telegram": {
     "enabled": true,
     "bot_token": "PASTE_TELEGRAM_BOT_TOKEN_HERE",
-    "chat_id": "PASTE_TELEGRAM_CHAT_ID_HERE"
+    "chat_id": "PASTE_TELEGRAM_CHAT_ID_HERE",
+    "timeout_seconds": 120
   },
   "cameras": {
     "1": {
