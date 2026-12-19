@@ -50,8 +50,17 @@ global.cameraTelegramText = function(message, options) {
 };
 
 // Фото с камеры. Возвращаемый JPEG передаётся multipart-запросом в Telegram.
-global.sendCameraPhotoToTelegram = function(options) {
+global.sendCameraPhotoToTelegram = function(options, positionalCaption) {
     try {
+        // Совместимость с обоими форматами:
+        // sendCameraPhotoToTelegram(1, "Подпись")
+        // sendCameraPhotoToTelegram({ camera_id: "1", caption: "Подпись" })
+        if (options == null || typeof options !== "object" || Array.isArray(options)) {
+            options = {
+                camera_id: options == null ? "1" : options,
+                caption: positionalCaption
+            };
+        }
         options = options || {};
         var cameraId = String(options.camera_id || options.camera || "1");
         var url = cameraService + "/api/camera/" + encodeURIComponent(cameraId) + "/photo";
@@ -82,8 +91,18 @@ global.sendCameraPhotoToTelegram = function(options) {
 };
 
 // Видео: запрос немедленно возвращает HTTP 202, отправка идёт в фоне на Camera Service.
-global.sendCameraVideoToTelegram = function(options) {
+global.sendCameraVideoToTelegram = function(options, positionalDuration, positionalCaption) {
     try {
+        // Совместимость с обоими форматами:
+        // sendCameraVideoToTelegram(1, 15, "Подпись")
+        // sendCameraVideoToTelegram({ camera_id: "1", duration: 15, caption: "Подпись" })
+        if (options == null || typeof options !== "object" || Array.isArray(options)) {
+            options = {
+                camera_id: options == null ? "1" : options,
+                duration: positionalDuration,
+                caption: positionalCaption
+            };
+        }
         options = options || {};
         var cameraId = String(options.camera_id || options.camera || "1");
         var duration = Number(options.duration || 10);
