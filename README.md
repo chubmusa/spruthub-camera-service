@@ -85,7 +85,43 @@ sudo systemctl restart camera-service
 
 ## Использование из других сценариев
 
+### Совместимость с уже созданными сценариями
+
+В ранее настроенных глобальных сценариях Sprut.hub функции могли быть объявлены с позиционными параметрами. Для такой версии используйте именно эти вызовы (ID камеры — число, не строка):
+
 Фото:
+
+```javascript
+global.sendCameraPhotoToTelegram(
+    1,
+    "📸 Входная дверь"
+);
+```
+
+Видео (пример — 15 секунд):
+
+```javascript
+global.sendCameraVideoToTelegram(
+    2,
+    15,
+    "🎥 Камера во дворе"
+);
+```
+
+В таком варианте дополнительные настройки вроде `notify` и `cooldown` могут быть недоступны: их поведение задаётся внутри установленной глобальной функции.
+
+### API актуального файла spruthub_global.js
+
+Последняя версия файла в этом репозитории поддерживает оба формата — позиционный и объектный.
+
+Позиционный формат (совместим с прежними сценариями):
+
+```javascript
+global.sendCameraPhotoToTelegram(1, "📸 Входная дверь");
+global.sendCameraVideoToTelegram(1, 15, "🎥 Входная дверь");
+```
+
+Объектный формат (поддерживает дополнительные параметры):
 
 ```javascript
 global.sendCameraPhotoToTelegram({
@@ -93,11 +129,7 @@ global.sendCameraPhotoToTelegram({
     caption: "📸 Входная дверь",
     notify: true
 });
-```
 
-Видео (пример — 15 секунд):
-
-```javascript
 global.sendCameraVideoToTelegram({
     camera_id: "2",
     duration: 15,
@@ -111,6 +143,8 @@ global.sendCameraVideoToTelegram({
 ```javascript
 global.cameraTelegramText("Движение у входной двери", { notify: true });
 ```
+
+После замены глобального сценария его нужно сохранить и нажать «Выполнить» (Play), чтобы обновлённые функции загрузились в память Sprut.hub.
 
 Параметры:
 
