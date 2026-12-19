@@ -153,7 +153,7 @@ curl -sS -X POST http://127.0.0.1:8899/api/telegram/video \
 curl -sS http://127.0.0.1:8899/api/tasks/TASK_ID | python3 -m json.tool
 ```
 
-Статусы задачи: `queued`, `generating`, `sending`, `completed`, `failed`. Данные задач хранятся в памяти и очищаются при перезапуске процесса.
+Статусы задачи: `queued`, `generating`, `uploading`, `completed`, `failed`. Данные задач хранятся в памяти и очищаются при перезапуске процесса. Временные отметки `created_at` и `updated_at` возвращаются в ISO 8601 с локальным часовым поясом.
 
 В редакторе глобального сценария можно выполнить по отдельности:
 
