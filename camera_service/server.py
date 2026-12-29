@@ -404,7 +404,7 @@ class Handler(BaseHTTPRequestHandler):
         start, end, status = 0, size - 1, 200
         range_header = self.headers.get("Range")
         if range_header:
-            match = re.fullmatch(r"bytes=(\\d*)-(\\d*)", range_header.strip())
+            match = re.fullmatch(r"bytes=(\d*)-(\d*)", range_header.strip())
             if not match or (not match.group(1) and not match.group(2)):
                 self.send_response(416)
                 self.send_header("Content-Range", f"bytes */{size}")
