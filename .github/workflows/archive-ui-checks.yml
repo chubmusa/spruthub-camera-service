@@ -1,0 +1,57 @@
+name: Archive UI checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "camera_service/archive_web.py"
+      - "camera_service/web/archive.html"
+      - "install-archive-web.sh"
+      - "systemd/camera-archive-web.service"
+      - "tests/test_archive.py"
+      - ".github/workflows/archive-ui-checks.yml"
+  push:
+    branches: [feature/archive-web-ui]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python
+        run: |
+          python -m py_compile camera_service/archive_web.py
+          python -m py_compile camera_service/server.py
+      - name: Run archive unit and HTTP tests
+        run: python -m unittest discover -s tests -v
+      - name: Validate isolated deployment and UI assets
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          source = Path("camera_service/archive_web.py").read_text()
+          html = Path("camera_service/web/archive.html").read_text()
+          install = Path("install-archive-web.sh").read_text()
+          unit = Path("systemd/camera-archive-web.service").read_text()
+          required = [
+              "class ArchiveApp:", "def archive_items(", "def archive_file(",
+              "def send_archive_media(", 'ThreadingHTTPServer(("127.0.0.1"',
+              '"/api/archive"', '"/api/status"'
+          ]
+          for token in required:
+              assert token in source, f"Missing archive service feature: {token}"
+          for token in ["fetch(\"/api/archive?", "showModal()", "item.media_type", "Скачать"]:
+              assert token in html, f"Missing UI feature: {token}"
+          assert "camera-archive-web.service" in install
+          assert "/opt/camera-archive-web" in install
+          assert "camera-service.service" in unit
+          assert "User=camera-service" in unit
+          assert "--port 8898" in unit
+          print("Standalone archive web checks passed")
+          PY

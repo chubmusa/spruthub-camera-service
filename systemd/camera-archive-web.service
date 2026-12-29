@@ -1,0 +1,26 @@
+[Unit]
+Description=Sprut.hub Camera Archive Web
+After=network.target camera-service.service
+
+[Service]
+Type=simple
+User=camera-service
+Group=camera-service
+ExecStart=/usr/bin/python3 /opt/camera-archive-web/archive_web.py --config /opt/camera-service/config.json --web-root /opt/camera-archive-web/web --port 8898
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target
