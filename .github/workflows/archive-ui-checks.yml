@@ -4,9 +4,11 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "camera_service/server.py"
+      - "camera_service/archive_web.py"
       - "camera_service/web/archive.html"
-      - "install.sh"
+      - "install-archive-web.sh"
+      - "systemd/camera-archive-web.service"
+      - "tests/test_archive.py"
       - ".github/workflows/archive-ui-checks.yml"
   push:
     branches: [feature/archive-web-ui]
@@ -24,26 +26,32 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile Python
-        run: python -m py_compile camera_service/server.py
-      - name: Run archive unit tests
+        run: |
+          python -m py_compile camera_service/archive_web.py
+          python -m py_compile camera_service/server.py
+      - name: Run archive unit and HTTP tests
         run: python -m unittest discover -s tests -v
-      - name: Validate archive UI assets and routes
+      - name: Validate isolated deployment and UI assets
         run: |
           python - <<'PY'
           from pathlib import Path
-          source = Path("camera_service/server.py").read_text()
+          source = Path("camera_service/archive_web.py").read_text()
           html = Path("camera_service/web/archive.html").read_text()
-          install = Path("install.sh").read_text()
+          install = Path("install-archive-web.sh").read_text()
+          unit = Path("systemd/camera-archive-web.service").read_text()
           required = [
-              '"/api/archive"', '"/api/archive/file/"',
-              '"web" / "archive.html"', "def archive_items(",
-              "def archive_file(", "def send_archive_media("
+              "class ArchiveApp:", "def archive_items(", "def archive_file(",
+              "def send_archive_media(", 'ThreadingHTTPServer(("127.0.0.1"',
+              '"/api/archive"', '"/api/status"'
           ]
           for token in required:
-              assert token in source, f"Missing server route or method: {token}"
+              assert token in source, f"Missing archive service feature: {token}"
           for token in ["fetch(\"/api/archive?", "showModal()", "item.media_type", "Скачать"]:
               assert token in html, f"Missing UI feature: {token}"
-          assert 'camera_service/web/archive.html' in install
-          assert '127.0.0.1' in source
-          print("Archive UI static checks passed")
+          assert "camera-archive-web.service" in install
+          assert "/opt/camera-archive-web" in install
+          assert "camera-service.service" in unit
+          assert "User=camera-service" in unit
+          assert "127.0.0.1:8898" in unit
+          print("Standalone archive web checks passed")
           PY
