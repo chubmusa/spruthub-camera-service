@@ -25,6 +25,8 @@ jobs:
           python-version: "3.12"
       - name: Compile Python
         run: python -m py_compile camera_service/server.py
+      - name: Run archive unit tests
+        run: python -m unittest discover -s tests -v
       - name: Validate archive UI assets and routes
         run: |
           python - <<'PY'
