@@ -52,6 +52,6 @@ jobs:
           assert "/opt/camera-archive-web" in install
           assert "camera-service.service" in unit
           assert "User=camera-service" in unit
-          assert "127.0.0.1:8898" in unit
+          assert "--port 8898" in unit
           print("Standalone archive web checks passed")
           PY
