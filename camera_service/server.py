@@ -298,67 +298,6 @@ class CameraApp:
         finally:
             lock.release()
 
-    def archive_items(self, camera_id=None, media_type="all", limit=100, offset=0):
-        if camera_id is not None:
-            camera_id = str(camera_id)
-            if camera_id not in self.cfg["cameras"]:
-                raise ValueError("Неизвестная камера")
-        if media_type not in ("all", "video", "photo"):
-            raise ValueError("Некорректный тип файла")
-
-        items = []
-        camera_ids = sorted(self.cfg["cameras"], key=len, reverse=True)
-        for path in self.archive.iterdir():
-            if path.is_symlink() or not path.is_file():
-                continue
-            suffix = path.suffix.lower()
-            if suffix not in (".mp4", ".jpg", ".jpeg"):
-                continue
-            kind = "video" if suffix == ".mp4" else "photo"
-            if media_type != "all" and kind != media_type:
-                continue
-            found_camera = next(
-                (cid for cid in camera_ids if f"_{cid}_" in path.stem),
-                None
-            )
-            if camera_id is not None and found_camera != camera_id:
-                continue
-            stat = path.stat()
-            cam = self.cfg["cameras"].get(found_camera, {})
-            items.append({
-                "filename": path.name,
-                "camera_id": found_camera,
-                "camera_name": cam.get("name", "Неизвестная камера"),
-                "media_type": kind,
-                "size_bytes": stat.st_size,
-                "modified_at": datetime.fromtimestamp(
-                    stat.st_mtime
-                ).astimezone().isoformat(),
-                "url": "/api/archive/file/" + path.name
-            })
-
-        items.sort(key=lambda item: item["modified_at"], reverse=True)
-        total = len(items)
-        return {
-            "ok": True,
-            "items": items[offset:offset + limit],
-            "total": total,
-            "limit": limit,
-            "offset": offset
-        }
-
-    def archive_file(self, filename):
-        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,255}", filename):
-            return None
-        path = self.archive / filename
-        if path.is_symlink() or not path.is_file():
-            return None
-        if path.parent.resolve() != self.archive.resolve():
-            return None
-        if path.suffix.lower() not in (".mp4", ".jpg", ".jpeg"):
-            return None
-        return path
-
     def status(self):
         usage = shutil.disk_usage(self.archive)
         files = [p for p in self.archive.iterdir() if p.is_file()]
@@ -396,109 +335,11 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def send_archive_media(self, media):
-        size = media.stat().st_size
-        content_type = (
-            "video/mp4" if media.suffix.lower() == ".mp4" else "image/jpeg"
-        )
-        start, end, status = 0, size - 1, 200
-        range_header = self.headers.get("Range")
-        if range_header:
-            match = re.fullmatch(r"bytes=(\d*)-(\d*)", range_header.strip())
-            if not match or (not match.group(1) and not match.group(2)):
-                self.send_response(416)
-                self.send_header("Content-Range", f"bytes */{size}")
-                self.end_headers()
-                return
-            if match.group(1):
-                start = int(match.group(1))
-                end = int(match.group(2)) if match.group(2) else size - 1
-            else:
-                length = int(match.group(2))
-                start = max(0, size - length)
-            if start >= size or end < start:
-                self.send_response(416)
-                self.send_header("Content-Range", f"bytes */{size}")
-                self.end_headers()
-                return
-            end = min(end, size - 1)
-            status = 206
-
-        length = end - start + 1
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(length))
-        self.send_header("Content-Disposition", f'inline; filename="{media.name}"')
-        self.send_header("Accept-Ranges", "bytes")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Cache-Control", "private, no-store")
-        if status == 206:
-            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-        self.end_headers()
-        with media.open("rb") as source:
-            source.seek(start)
-            remaining = length
-            while remaining:
-                chunk = source.read(min(65536, remaining))
-                if not chunk:
-                    break
-                self.wfile.write(chunk)
-                remaining -= len(chunk)
-
     def do_GET(self):
         if self.client_address[0] not in ("127.0.0.1", "::1"):
             self.send_json(403, {"ok": False, "error": "Local access only"})
             return
         parsed = urlparse(self.path)
-        if parsed.path == "/":
-            page = Path(__file__).parent / "web" / "archive.html"
-            try:
-                body = page.read_bytes()
-            except OSError:
-                self.send_json(500, {"ok": False, "error": "Веб-интерфейс не установлен"})
-                return
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header(
-                "Content-Security-Policy",
-                "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-                "script-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-                "media-src 'self'; connect-src 'self'; object-src 'none'; "
-                "base-uri 'none'; frame-ancestors 'none'"
-            )
-            self.end_headers()
-            self.wfile.write(body)
-            return
-
-        archive_match = re.fullmatch(
-            r"/api/archive/file/([A-Za-z0-9_.-]{1,255})", parsed.path
-        )
-        if archive_match:
-            media = self.server.app.archive_file(archive_match.group(1))
-            if media is None:
-                self.send_json(404, {"ok": False, "error": "Файл не найден"})
-                return
-            self.send_archive_media(media)
-            return
-
-        if parsed.path == "/api/archive":
-            query = parse_qs(parsed.query)
-            try:
-                camera_id = query.get("camera_id", [None])[0] or None
-                media_type = query.get("type", ["all"])[0]
-                limit = min(200, max(1, int(query.get("limit", ["100"])[0])))
-                offset = max(0, int(query.get("offset", ["0"])[0]))
-                result = self.server.app.archive_items(
-                    camera_id, media_type, limit, offset
-                )
-                self.send_json(200, result)
-            except ValueError as exc:
-                self.send_json(400, {"ok": False, "error": str(exc)})
-            return
-
         task_match = re.fullmatch(r"/api/tasks/([a-f0-9]{12})", parsed.path)
         if task_match:
             task = self.server.app.get_task(task_match.group(1))
