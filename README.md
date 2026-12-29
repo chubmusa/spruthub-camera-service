@@ -69,6 +69,38 @@ sudo systemctl restart camera-service
 - `max_archive_mb` — лимит архива (10240 = 10 ГБ).
 - `photo_keep_days`, `video_keep_days` — сроки хранения фото и видео.
 - `max_video_seconds`, `default_video_seconds`, `video_cooldown_seconds` — ограничения видео.
+- `onvif_video` — независимый источник событий движения для запуска фоновой видеозадачи Camera Service.
+
+### ONVIF motion → Telegram video
+
+ONVIF-видеотриггер работает независимо от Sprut.hub и распознавания лиц. При переходе события `RuleEngine/CellMotionDetector/Motion` в `IsMotion=true` сервис ставит обычную фоновую задачу `start_video_task()`. Запись выполняется существующим FFmpeg pipeline, а отправка — существующим Telegram Bot API методом Camera Service.
+
+Пример отдельного блока конфигурации:
+
+```json
+"onvif_video": {
+  "enabled": true,
+  "cameras": ["2"],
+  "port": 8899,
+  "realm": "XMSoft",
+  "event_path": "/onvif/event_service",
+  "duration_seconds": 10,
+  "cooldown_seconds": 300,
+  "caption": "",
+  "pull_timeout_seconds": 10,
+  "message_limit": 10,
+  "subscription_refresh_seconds": 140,
+  "request_timeout_seconds": 15
+}
+```
+
+- По умолчанию функция выключена (`enabled: false`); включайте её только для камер с проверенным ONVIF Events PullPoint.
+- `cameras` — список ID камер из `cameras`; для ONVIF нужны RTSP и ONVIF учётные данные в конфигурации камеры.
+- `duration_seconds` — длительность ролика, по умолчанию 10 секунд.
+- `cooldown_seconds` — отдельный антидребезг ONVIF-триггера, по умолчанию 300 секунд.
+- `port`, `realm`, `event_path` — параметры ONVIF устройства. Для ряда камер XMSoft используется realm `XMSoft`.
+- Существующие `video_cooldown_seconds` и блокировка активной видеозадачи продолжают действовать как дополнительные серверные ограничения.
+- ONVIF-триггер не вызывает распознавание лиц и не меняет сценарии Sprut.hub для других камер.
 
 Не публикуйте `config.json`. Файл содержит пароли камер и токен Telegram-бота.
 
