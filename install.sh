@@ -45,6 +45,9 @@ install -d -o "${SERVICE_USER}" -g "${SERVICE_USER}" -m 0750 \
   "${DATA_DIR}" "${DATA_DIR}/archive" "${DATA_DIR}/tmp"
 install -o root -g "${SERVICE_USER}" -m 0640 \
   camera_service/server.py "${APP_DIR}/server.py"
+install -d -o root -g "${SERVICE_USER}" -m 0750 "${APP_DIR}/web"
+install -o root -g "${SERVICE_USER}" -m 0640 \
+  camera_service/web/archive.html "${APP_DIR}/web/archive.html"
 
 if [[ ! -f "${CONFIG_FILE}" ]]; then
   echo "Настройка камер. Укажите адреса RTSP-камер в локальной сети."
