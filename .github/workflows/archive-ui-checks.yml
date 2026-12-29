@@ -1,0 +1,47 @@
+name: Archive UI checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "camera_service/server.py"
+      - "camera_service/web/archive.html"
+      - "install.sh"
+      - ".github/workflows/archive-ui-checks.yml"
+  push:
+    branches: [feature/archive-web-ui]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python
+        run: python -m py_compile camera_service/server.py
+      - name: Validate archive UI assets and routes
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          source = Path("camera_service/server.py").read_text()
+          html = Path("camera_service/web/archive.html").read_text()
+          install = Path("install.sh").read_text()
+          required = [
+              '"/api/archive"', '"/api/archive/file/"',
+              '"web" / "archive.html"', "def archive_items(",
+              "def archive_file(", "def send_archive_media("
+          ]
+          for token in required:
+              assert token in source, f"Missing server route or method: {token}"
+          for token in ["fetch(\"/api/archive?", "showModal()", "video/mp4", "Скачать"]:
+              assert token in html, f"Missing UI feature: {token}"
+          assert 'camera_service/web/archive.html' in install
+          assert '127.0.0.1' in source
+          print("Archive UI static checks passed")
+          PY
