@@ -25,11 +25,15 @@
 ```text
 .
 ├── camera_service/
-│   └── server.py              # HTTP API и фоновые задачи отправки видео
-├── config.example.json        # пример конфигурации без секретов
-├── install.sh                 # установка и создание systemd-службы
-├── spruthub_global.js         # глобальный сценарий Sprut.hub
-├── SECURITY.md                # правила безопасной настройки
+│   ├── server.py              # существующий Camera Service
+│   ├── archive_web.py         # отдельный read-only веб-сервис архива
+│   └── web/archive.html       # браузерный интерфейс архива
+├── systemd/camera-archive-web.service
+├── install-archive-web.sh    # отдельная установка веб-архива
+├── config.example.json
+├── install.sh                 # исходный установщик Camera Service
+├── spruthub_global.js
+├── SECURITY.md
 └── README.md
 ```
 
@@ -197,18 +201,52 @@ global.cameraTelegramPhotoTest(1);
 global.cameraTelegramVideoTest(1);
 ```
 
-## API
+## Веб-интерфейс архива (отдельная служба)
+
+Веб-архив запускается отдельно от Camera Service и слушает только `127.0.0.1:8898`. Он читает `archive_dir` и список камер из существующего `/opt/camera-service/config.json`, но не меняет конфигурацию и не вызывает камеру или Telegram.
+
+Установка выполняется отдельно, после того как Camera Service уже установлен:
+
+```bash
+sudo bash install-archive-web.sh
+```
+
+Создаётся только новая служба `camera-archive-web.service` и каталог `/opt/camera-archive-web`. Существующие `camera-service.service`, `/opt/camera-service/server.py`, конфигурация, архив, Docker и Sprut.hub не перезапускаются и не заменяются.
+
+Для просмотра с компьютера создайте SSH-туннель:
+
+```bash
+ssh -L 8898:127.0.0.1:8898 pi@IP_RASPBERRY
+```
+
+Затем откройте в браузере `http://127.0.0.1:8898/`.
+
+Проверка и журналы отдельной службы:
+
+```bash
+systemctl is-active camera-archive-web
+curl -sS http://127.0.0.1:8898/api/status | python3 -m json.tool
+sudo journalctl -u camera-archive-web -n 50 --no-pager
+```
+
+Удаление веб-интерфейса не удаляет архив и не затрагивает Camera Service:
+
+```bash
+sudo systemctl disable --now camera-archive-web.service
+sudo rm -f /etc/systemd/system/camera-archive-web.service
+sudo systemctl daemon-reload
+sudo rm -rf /opt/camera-archive-web
+```
+
+## API Camera Service (порт 8899)
 
 | Метод | URL | Назначение |
 |---|---|---|
-| `GET` | `/api/status` | Состояние сервиса, камер и архива |
-| `GET` | `/` | Веб-интерфейс локального архива |
-| `GET` | `/api/archive` | Список файлов архива с фильтрами и пагинацией |
-| `GET` | `/api/archive/file/{filename}` | Просмотр или скачивание файла архива |
+| `GET` | `/api/status` | Состояние Camera Service, камер и архива |
 | `GET` | `/api/cameras` | Список камер |
 | `GET` | `/api/camera/{id}/photo` | Получить JPEG |
-| `GET` | `/api/camera/{id}/video?duration=15` | Получить MP4 напрямую (синхронный endpoint для локальных тестов) |
-| `POST` | `/api/telegram/video` | Поставить видео в асинхронную задачу отправки Telegram |
+| `GET` | `/api/camera/{id}/video?duration=15` | Получить MP4 напрямую |
+| `POST` | `/api/telegram/video` | Поставить видео в асинхронную задачу Telegram |
 | `GET` | `/api/tasks/{task_id}` | Получить состояние задачи |
 
 ## Журналы и управление
