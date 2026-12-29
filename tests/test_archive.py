@@ -1,4 +1,8 @@
 import importlib.util
+import json
+import threading
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 import tempfile
 import unittest
 from pathlib import Path
@@ -77,6 +81,45 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(len(status["cameras"]), 2)
         self.assertEqual(status["archive"]["files"], 1)
         self.assertIn("free_disk_gb", status["archive"])
+
+
+    def start_http(self):
+        httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        httpd.app = self.app
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        return f"http://127.0.0.1:{httpd.server_port}"
+
+    def test_http_archive_route_returns_json_items(self):
+        self.touch("Kom_1_2026-12-29_12-00-00_123.mp4")
+        base = self.start_http()
+        with urlopen(base + "/api/archive?camera_id=1&type=video") as response:
+            payload = json.loads(response.read())
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["total"], 1)
+        self.assertEqual(payload["items"][0]["camera_id"], "1")
+
+    def test_http_media_route_supports_video_byte_ranges(self):
+        media = self.touch("Kom_1_2026-12-29_12-00-00_123.mp4", b"0123456789")
+        base = self.start_http()
+        request = Request(base + "/api/archive/file/" + media.name,
+                          headers={"Range": "bytes=2-5"})
+        with urlopen(request) as response:
+            self.assertEqual(response.status, 206)
+            self.assertEqual(response.headers["Content-Range"], "bytes 2-5/10")
+            self.assertEqual(response.read(), b"2345")
+
+    def test_http_media_route_rejects_unsatisfiable_range(self):
+        media = self.touch("Kom_1_2026-12-29_12-00-00_123.mp4", b"0123456789")
+        base = self.start_http()
+        request = Request(base + "/api/archive/file/" + media.name,
+                          headers={"Range": "bytes=99-"})
+        with self.assertRaises(HTTPError) as error:
+            urlopen(request)
+        self.assertEqual(error.exception.code, 416)
+        self.assertEqual(error.exception.headers["Content-Range"], "bytes */10")
 
 
 if __name__ == "__main__":
