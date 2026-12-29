@@ -10,6 +10,20 @@
   "default_video_seconds": 15,
   "video_cooldown_seconds": 60,
   "request_timeout_seconds": 90,
+  "onvif_video": {
+    "enabled": false,
+    "cameras": ["2"],
+    "port": 8899,
+    "realm": "XMSoft",
+    "event_path": "/onvif/event_service",
+    "duration_seconds": 10,
+    "cooldown_seconds": 300,
+    "caption": "",
+    "pull_timeout_seconds": 10,
+    "message_limit": 10,
+    "subscription_refresh_seconds": 140,
+    "request_timeout_seconds": 15
+  },
   "telegram": {
     "enabled": true,
     "bot_token": "PASTE_TELEGRAM_BOT_TOKEN_HERE",
