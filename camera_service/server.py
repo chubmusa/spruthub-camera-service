@@ -243,7 +243,7 @@ class CameraApp:
             if not caption:
                 caption = f"🎥 Движение: {cam.get('name', 'камера ' + camera_id)}"
             try:
-                task = self.start_video_task(camera_id, duration, caption)
+                task = self.start_video_task(camera_id, duration, caption, onvif=True)
             except RuntimeError as exc:
                 LOG.info(
                     "ONVIF video camera %s not queued: %s",
@@ -265,7 +265,7 @@ class CameraApp:
                 task.update(values)
                 task["updated_at"] = datetime.now().astimezone().isoformat()
 
-    def start_video_task(self, camera_id, duration, caption):
+    def start_video_task(self, camera_id, duration, caption, onvif=False):
         camera_id, cam = self.camera(camera_id)
         maximum = int(self.cfg.get("max_video_seconds", 60))
         if duration < 3 or duration > maximum:
@@ -291,7 +291,7 @@ class CameraApp:
 
         thread = threading.Thread(
             target=self.video_task_worker,
-            args=(task_id, camera_id, duration, caption),
+            args=(task_id, camera_id, duration, caption, onvif),
             daemon=True
         )
         thread.start()
@@ -368,10 +368,13 @@ class CameraApp:
 
         return result
 
-    def video_task_worker(self, task_id, camera_id, duration, caption):
+    def video_task_worker(self, task_id, camera_id, duration, caption, onvif=False):
         try:
             self.update_task(task_id, status="generating")
-            media = self.create_media(camera_id, "video", duration)
+            media = self.create_media(
+                camera_id, "video", duration,
+                bypass_video_cooldown=onvif
+            )
 
             self.update_task(
                 task_id,
@@ -487,13 +490,13 @@ class CameraApp:
                 p.unlink(missing_ok=True)
                 total -= size
 
-    def create_media(self, camera_id, kind, duration=0):
+    def create_media(self, camera_id, kind, duration=0, bypass_video_cooldown=False):
         camera_id, cam = self.camera(camera_id)
         lock = self.locks[camera_id]
         if not lock.acquire(blocking=False):
             raise RuntimeError("Для этой камеры уже выполняется запрос")
         try:
-            if kind == "video":
+            if kind == "video" and not bypass_video_cooldown:
                 cooldown = int(self.cfg.get("video_cooldown_seconds", 60))
                 now = time.time()
                 with self.cooldown_lock:
