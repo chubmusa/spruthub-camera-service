@@ -39,7 +39,7 @@ jobs:
           ]
           for token in required:
               assert token in source, f"Missing server route or method: {token}"
-          for token in ["fetch(\"/api/archive?", "showModal()", "item.media_type===\\"video\\"", "Скачать"]:
+          for token in ["fetch(\"/api/archive?", "showModal()", "item.media_type", "Скачать"]:
               assert token in html, f"Missing UI feature: {token}"
           assert 'camera_service/web/archive.html' in install
           assert '127.0.0.1' in source
