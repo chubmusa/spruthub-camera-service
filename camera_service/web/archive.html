@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Архив камер — Sprut.hub</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--panel2:#17243a;--line:#263750;--text:#e8eef8;--muted:#9aabc2;--accent:#70a7ff;--green:#69d6a5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:32px 22px 56px}.top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:24px}
+h1{font-size:clamp(25px,4vw,36px);margin:0 0 5px;letter-spacing:-.03em}.sub{color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0 24px}
+.stat,.filters,.item{background:var(--panel);border:1px solid var(--line);border-radius:15px}.stat{padding:16px 18px}.stat b{display:block;font-size:23px}.stat span{color:var(--muted);font-size:13px}
+.filters{display:flex;gap:10px;flex-wrap:wrap;padding:13px;margin-bottom:16px}
+select,button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:10px 13px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}.primary{background:#234a80;border-color:#376eb5}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:13px}
+.item{overflow:hidden}.preview{height:170px;background:#080e18;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.preview img{width:100%;height:100%;object-fit:cover}.play{font-size:42px;color:#c5d8f6}
+.details{padding:13px 15px}.name{font-weight:650;overflow-wrap:anywhere}.meta{color:var(--muted);font-size:13px;margin-top:4px}
+.actions{display:flex;gap:8px;margin-top:12px}.actions a{color:#a9caff;text-decoration:none;border:1px solid var(--line);padding:7px 10px;border-radius:8px;font-size:13px}
+.empty,.error{padding:28px;text-align:center;color:var(--muted);background:var(--panel);border:1px dashed var(--line);border-radius:14px;grid-column:1/-1}
+.pager{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:20px;color:var(--muted)}
+dialog{width:min(900px,94vw);padding:0;border:1px solid var(--line);border-radius:14px;background:#080e18;color:var(--text)}
+dialog::backdrop{background:#02060dcc}.viewer{padding:12px}.viewer video,.viewer img{display:block;max-width:100%;max-height:75vh;margin:auto}.viewer-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:10px}
+@media(max-width:600px){main{padding:22px 14px}.stats{grid-template-columns:1fr 1fr}.top{display:block}.filters>*{flex:1;min-width:130px}}
+</style>
+</head>
+<body>
+<main>
+<header class="top"><div><h1>Архив камер</h1><div class="sub">Локальные записи Camera Service на Raspberry Pi</div></div><button class="primary" id="refresh">Обновить</button></header>
+<section class="stats">
+<div class="stat"><b id="count">—</b><span>Файлов в архиве</span></div>
+<div class="stat"><b id="size">—</b><span>Занято архивом</span></div>
+<div class="stat"><b id="free">—</b><span>Свободно на диске</span></div>
+</section>
+<section class="filters">
+<select id="camera"><option value="">Все камеры</option></select>
+<select id="type"><option value="all">Все файлы</option><option value="video">Видео</option><option value="photo">Фото</option></select>
+<button id="apply" class="primary">Показать</button>
+</section>
+<section id="list"><div class="empty">Загрузка архива…</div></section>
+<div class="pager"><button id="prev">Назад</button><span id="page">—</span><button id="next">Вперёд</button></div>
+</main>
+<dialog id="dialog"><div class="viewer"><div class="viewer-head"><strong id="viewer-title"></strong><button id="close">Закрыть</button></div><div id="viewer-body"></div></div></dialog>
+<script>
+const $=id=>document.getElementById(id);let offset=0,limit=24,total=0;
+function bytes(n){if(n<1024)return n+" Б";if(n<1048576)return (n/1024).toFixed(1)+" КБ";if(n<1073741824)return (n/1048576).toFixed(1)+" МБ";return (n/1073741824).toFixed(2)+" ГБ"}
+function date(s){return new Date(s).toLocaleString("ru-RU")}
+async function load(){
+ const camera=$("camera").value,type=$("type").value;
+ $("list").innerHTML='<div class="empty">Загрузка…</div>';
+ try{
+  const q=new URLSearchParams({limit,offset,type});if(camera)q.set("camera_id",camera);
+  const [a,s]=await Promise.all([fetch("/api/archive?"+q),fetch("/api/status")]);
+  if(!a.ok||!s.ok)throw new Error("Сервис вернул ошибку");
+  const data=await a.json(),status=await s.json();total=data.total;
+  $("count").textContent=status.archive.files;
+  $("size").textContent=bytes(status.archive.size_mb*1048576);
+  $("free").textContent=status.archive.free_disk_gb.toFixed(1)+" ГБ";
+  if(!$("camera").dataset.ready){status.cameras.forEach(c=>{const o=document.createElement("option");o.value=c.id;o.textContent=c.name;$("camera").append(o)});$("camera").dataset.ready="1"}
+  $("list").innerHTML="";
+  if(!data.items.length){$("list").innerHTML='<div class="empty">Записей по выбранным условиям нет</div>'}
+  data.items.forEach(item=>{
+   const card=document.createElement("article");card.className="item";
+   const preview=document.createElement("div");preview.className="preview";
+   if(item.media_type==="photo"){const img=document.createElement("img");img.loading="lazy";img.src=item.url;img.alt=item.camera_name;preview.append(img)}
+   else{const play=document.createElement("div");play.className="play";play.textContent="▶";preview.append(play)}
+   const details=document.createElement("div");details.className="details";
+   const name=document.createElement("div");name.className="name";name.textContent=item.camera_name+" · "+(item.media_type==="video"?"Видео":"Фото");
+   const meta=document.createElement("div");meta.className="meta";meta.textContent=date(item.modified_at)+" · "+bytes(item.size_bytes);
+   const actions=document.createElement("div");actions.className="actions";
+   const open=document.createElement("a");open.href="#";open.textContent=item.media_type==="video"?"Смотреть":"Открыть";open.onclick=e=>{e.preventDefault();viewer(item)};
+   const download=document.createElement("a");download.href=item.url;download.download=item.filename;download.textContent="Скачать";
+   actions.append(open,download);details.append(name,meta,actions);card.append(preview,details);$("list").append(card);
+  });
+  $("page").textContent=(total?offset+1:0)+"–"+Math.min(offset+limit,total)+" из "+total;
+  $("prev").disabled=offset===0;$("next").disabled=offset+limit>=total;
+ }catch(e){$("list").innerHTML='<div class="error">Не удалось загрузить архив. Проверьте соединение с Camera Service.</div>'}
+}
+function viewer(item){
+ $("viewer-title").textContent=item.filename;$("viewer-body").replaceChildren();
+ if(item.media_type==="video"){const v=document.createElement("video");v.controls=true;v.autoplay=true;v.src=item.url;$("viewer-body").append(v)}
+ else{const img=document.createElement("img");img.src=item.url;img.alt=item.filename;$("viewer-body").append(img)}
+ $("dialog").showModal();
+}
+$("refresh").onclick=()=>load();$("apply").onclick=()=>{offset=0;load()};
+$("prev").onclick=()=>{offset=Math.max(0,offset-limit);load()};
+$("next").onclick=()=>{offset+=limit;load()};
+$("close").onclick=()=>{$("dialog").close();$("viewer-body").replaceChildren()};
+$("dialog").addEventListener("close",()=>{$("viewer-body").replaceChildren()});
+load();
+</script>
+</body></html>
