@@ -197,7 +197,7 @@ global.cameraTelegramPhotoTest(1);
 global.cameraTelegramVideoTest(1);
 ```
 
-## API
+NaN## API
 
 | Метод | URL | Назначение |
 |---|---|---|
