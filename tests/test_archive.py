@@ -26,7 +26,8 @@ class ArchiveTests(unittest.TestCase):
                 "2": {"name": "Вторая", "host": "192.0.2.2"},
             },
         }
-        self.archive.mkdir(parents=True)\n        self.app = server.ArchiveApp(self.cfg)
+        self.archive.mkdir(parents=True)
+        self.app = server.ArchiveApp(self.cfg)
 
     def tearDown(self):
         self.temp.cleanup()
