@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-MODULE_PATH = Path(__file__).parents[1] / "camera_service" / "server.py"
+MODULE_PATH = Path(__file__).parents[1] / "camera_service" / "archive_web.py"
 SPEC = importlib.util.spec_from_file_location("camera_service_server", MODULE_PATH)
 server = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(server)
@@ -26,7 +26,7 @@ class ArchiveTests(unittest.TestCase):
                 "2": {"name": "Вторая", "host": "192.0.2.2"},
             },
         }
-        self.app = server.CameraApp(self.cfg)
+        self.app = server.ArchiveApp(self.cfg)
 
     def tearDown(self):
         self.temp.cleanup()
